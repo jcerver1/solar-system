@@ -1,0 +1,45 @@
+name: Solar System Workflow
+
+# Recordemos que Los events dentro de "on" son completamente independientes y funcionan con lógica O (OR).
+# Basta con que ocurra uno de los eventos y se cumplan sus propios filtros para que el workflow se dispare
+
+# este workflow sera trigger cuando ocurra el evento workflow_dispatch (ejecución manual) o cuando ocurra un
+# push. En el event trigger "push" estamos configurando el event filter branches para que este workflow sea
+# ejecutado si el push va a la rama main o cualquier otra rama que lleve como prefijo "feature/*" en su name
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'feature/*'
+
+jobs:
+ #job creado para las unit-testing
+ # "unit-testing" es el Job ID, Sirve para referenciar este job desde otros jobs en el código YAML.
+  unit-testing:
+    #name que se muestra en la GUI de GHA para el job (Opcional, si se omite se coloca el name del job ID)
+    name: Unit Testing
+    #el runner donde seran ejecutados los steps del job, cada job es independiente y se ejecuta en un runner
+    #diferente en paralelo por default
+    runs-on: ubuntu-latest
+    steps:
+    # step para descargar el repositorio donde se ejecuta y alamcena este workflow, hacemos uso de una action
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    # step para instalar y setup NodeJS que utilizara nuestra app. Lo hacemos a traves de una action la cual
+    # le indicamos los inputs mediante "with" para configurarlo.
+    # la propiedad “with” sirve para pasar parámetros de entrada (inputs) a una Action. 
+    # Es exactamente el equivalente a pasar argumentos a una función en programación.
+    - name: Setup NodeJS Version - 18
+      uses: actions/setup-node@v3
+      with:
+        node-version: 18
+    
+    # step para instalar las dependencias del nuestra app del repo descargado 
+    - name: Install Dependencies
+      run: npm install
+    
+    # step para ejecutar las unit test (leera el file app-test.js que descargo del repo de nuestra app)
+    - name: Unit Testing
+      run: npm test
