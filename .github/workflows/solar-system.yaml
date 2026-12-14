@@ -13,6 +13,17 @@ on:
       - main
       - 'feature/*'
 
+# nuestra app en el file "app.js" hace referencia a variables correspondientes a la conexión con mongoDB.
+# esas variables (junto con su valores) vamos a definirlas a nivel del workflow (aunte tambien se puede
+# a nivel step o job). Para el value de la password la vamos a cargar como un secret en GHA y accedemos
+# a ella mediante la sintaxis ${{ secrets.NOMBRE_DEL_SECRETO }} 
+# mismo tema para el user, solo que para esa la cargamos como una variable normal en GHA y y accedemos
+# a ella mediante la sintaxis ${{ vars.NOMBRE_VARIABLE }} 
+env:
+  MONGO_URI: 'mongodb+srv://supercluster.d83jj.mongodb.net/superData'
+  MONGO_USERNAME: ${{ vars.MONGO_USERNAME }}
+  MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+
 jobs:
  #job creado para las unit-testing
  # "unit-testing" es el Job ID, Sirve para referenciar este job desde otros jobs en el código YAML.
