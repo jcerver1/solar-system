@@ -130,7 +130,7 @@ jobs:
     # el comando anterior crea un folder llamado "coverage" con los reportes generados, por 
     # lo tanto ese folder lo vamos a upload como un artifact generado 
    - name: Archive Test Result
-     uses: actions/upload-artifact@v3
+     uses: actions/upload-artifact@v7
      with:
       #name del artifact
       name: Code-Coverage-Result
