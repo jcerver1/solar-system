@@ -55,3 +55,15 @@ jobs:
     # step para ejecutar las unit test (leera el file app-test.js que descargo del repo de nuestra app)
     - name: Unit Testing
       run: npm test
+
+    # step para tomar el reporte XML generado de los tests y cargarlos en un artifact
+    # recordemos que los artifacts son contenedores logicos donde se coloca en un zip 
+    # (el cual lleva por name eL name indicado en with.name) todo lo que indiquemos en with.path 
+    - name: Archive Test Result
+      uses: actions/upload-artifact@v7
+      with:
+        # el name del artifact
+        name: Mocha-Test-Result
+        # el path de donde se tomara todo el contenido y se genera un .zip que llava por
+        # name el name del artifact
+        path: test-results.xml
