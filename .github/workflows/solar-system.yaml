@@ -30,9 +30,36 @@ jobs:
   unit-testing:
     #name que se muestra en la GUI de GHA para el job (Opcional, si se omite se coloca el name del job ID)
     name: Unit Testing
-    #el runner donde seran ejecutados los steps del job, cada job es independiente y se ejecuta en un runner
-    #diferente en paralelo por default
-    runs-on: ubuntu-latest
+
+    # vamos a utilizar startegy matrix  para poder ejecutar este job de unit test en diferentes versiones de nodeJS y SO.
+    # lo que va a pasar es que se va a crear un matriz con todas las conbinaciones posibles de los values
+    # indicados en la keys definidas dentro de strategy.matrix , de tal manera que cada combinacion resultante
+    # es un job, esos jobs se van a ejecutar en paralelo en un runner diferente.
+
+    # con esto evitamos copiar y pegar el mismo job muchas veces en el workflow en donde estariamos cambiando 
+    # por ej el runs-on y la version de nodeJS a utilizar.
+
+    # Con el uso de strategy matrix evitamos ese duplicado de codigo y solo indicamos mediante key-values 
+    # los valores que van cambiando para cada job que será creado a partir de la combinación.
+    # Es como si crearamos una "plantilla" en donde definimos los valores dinamicos
+    # y accedemos a dichos valores en los steps de esta plantilla del job mediante la sintaxis ${{ matrix.key-name}}
+    strategy:
+      matrix:
+        nodejs_version: [18, 19, 20]
+        operating_system: [ubuntu-latest, macos-latest]
+        # de igual manera podemos hacer uso de exclude para evitar ejecutar una combinación de la matriz determinada
+        # en este caso estamos indicando que no se ejecute el job  resultante de la combinacion 
+        # {nodejs_version: 18, operating_system: macos-latest  }
+        exclude:
+          - nodejs_version: 18
+            operating_system: macos-latest
+
+    # en la propiedad runs-on se coloca el SO del runner donde seran ejecutados los steps del job,
+    # cada job es independiente y se ejecuta en un runner diferente en paralelo por default
+    # como estamos utilizando strategy matrix accedemos a la key que contiene los values, recordemos que 
+    # con esta strategy es como si el job fuera una "plantilla" en donde los valores dinamicos los accedemos
+    # de las keys definidas en la matrix. 
+    runs-on: ${{ matrix.operating_system }}
     steps:
     # step para descargar el repositorio donde se ejecuta y alamcena este workflow, hacemos uso de una action
     - name: Checkout Repository
@@ -42,10 +69,12 @@ jobs:
     # le indicamos los inputs mediante "with" para configurarlo.
     # la propiedad “with” sirve para pasar parámetros de entrada (inputs) a una Action. 
     # Es exactamente el equivalente a pasar argumentos a una función en programación.
-    - name: Setup NodeJS Version - 18
+    - name: Setup NodeJS Version - ${{ matrix.nodejs_version }}
       uses: actions/setup-node@v3
       with:
-        node-version: 18
+        # con esta strategy es como si el job fuera una "plantilla" en donde los valores dinamicos los accedemos
+        # de las keys definidas en la matrix.
+        node-version: ${{ matrix.nodejs_version }}
     
     # step para instalar las dependencias del nuestra app del repo descargado (leera el file packages.json para
     # saber que debe instalar mediante npm)
@@ -66,4 +95,4 @@ jobs:
         name: Mocha-Test-Result
         # el path de donde se tomara todo el contenido y se genera un .zip que llava por
         # name el name del artifact
-        path: test-results.xml
+        path: test-results.xml 
