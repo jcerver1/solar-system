@@ -89,12 +89,21 @@ jobs:
     
     # step para ejecutar las unit test (leera el file app-test.js que descargo del repo de nuestra app)
     - name: Unit Testing
+    # Le añadimos un id a nuestro step para poder acceder a sus propiedades mediante step context y poder
+    # hacer referencia a este step para utilizarlo en expresiones
+      id: nodejs-unit-testing-step
       run: npm test
 
     # step para tomar el reporte XML generado de los tests y cargarlos en un artifact
     # recordemos que los artifacts son contenedores logicos donde se coloca en un zip 
     # (el cual lleva por name eL name indicado en with.name) todo lo que indiquemos en with.path 
     - name: Archive Test Result
+      # mediante la expresion IF vamos a validar el state del step donde se ejecutan las pruebas
+      # vamos a indicar que este step donde se upload el reporte como artifact se ejecute si 
+      # el step anterior (accedemos a el mediante su id) tiene un state success o failure ya que 
+      # en ambos casos necesitamos saber el porque mediante el reporte generado
+      #accedemos al outcome del step anterior para conocer su state (success, failure, etc)
+      if: steps.nodejs-unit-testing-step.outcome == 'failure' || steps.nodejs-unit-testing-step.outcome == 'success'
       uses: actions/upload-artifact@v7
       with:
         # el name del artifact
