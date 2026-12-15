@@ -25,7 +25,7 @@ env:
   MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
 
 jobs:
- #job creado para las unit-testing
+ # * job creado para las unit-testing (realizado mediante el comando npm test)
  # "unit-testing" es el Job ID, Sirve para referenciar este job desde otros jobs en el código YAML.
   unit-testing:
     #name que se muestra en la GUI de GHA para el job (Opcional, si se omite se coloca el name del job ID)
@@ -48,10 +48,16 @@ jobs:
         nodejs_version: [18, 19, 20]
         operating_system: [ubuntu-latest, macos-latest]
         # de igual manera podemos hacer uso de exclude para evitar ejecutar una combinación de la matriz determinada
-        # en este caso estamos indicando que no se ejecute el job  resultante de la combinacion 
+        # en este caso estamos indicando que no se ejecute el job resultante de la combinacion 
         # {nodejs_version: 18, operating_system: macos-latest  }
         exclude:
           - nodejs_version: 18
+            operating_system: macos-latest
+         # excluimos tambien estas combiancion que involucran mac-os ya que el los jobs de estas combinaciones
+         # se quedan en queue.
+          - nodejs_version: 19
+            operating_system: macos-latest
+          - nodejs_version: 20
             operating_system: macos-latest
 
     # en la propiedad runs-on se coloca el SO del runner donde seran ejecutados los steps del job,
@@ -73,7 +79,7 @@ jobs:
       uses: actions/setup-node@v3
       with:
         # con esta strategy es como si el job fuera una "plantilla" en donde los valores dinamicos los accedemos
-        # de las keys definidas en la matrix.
+        # de las keys definidas en la matrix. 
         node-version: ${{ matrix.nodejs_version }}
     
     # step para instalar las dependencias del nuestra app del repo descargado (leera el file packages.json para
@@ -96,3 +102,40 @@ jobs:
         # el path de donde se tomara todo el contenido y se genera un .zip que llava por
         # name el name del artifact
         path: test-results.xml 
+
+   # * job creado para el code-coverage (realizado mediante el comando npm run coverage)
+  code-coverage:
+   name: Code Coverage
+   runs-on: ubuntu-latest
+   steps:
+   #step para descargar el repositorio
+   - name: Checkout Repository
+     uses: actions/checkout@v4
+   
+    # steps para configurar nodeJS e install dependencias 
+   - name: Setup NodeJS Version - 18
+     uses: actions/setup-node@v3
+     with:
+      node-version: 18 
+
+   - name: Install Dependencies
+     run: npm install
+
+    # npm run coverage ejecuta el script "coverage" definido en tu package.json para correr
+    # las pruebas automatizadas mientras mide qué porcentaje de tu código 
+    # fue ejecutado (cobertura de código)
+   - name: Check Code Coverage
+     run: npm run coverage
+    
+    # el comando anterior crea un folder llamado "coverage" con los reportes generados, por 
+    # lo tanto ese folder lo vamos a upload como un artifact generado 
+   - name: Archive Test Result
+     uses: actions/upload-artifact@v3
+     with:
+      #name del artifact
+      name: Code-Coverage-Result
+      # el path del cual será tomado el contenido , se comprime en un zip y se coloca en el 
+      # artifact
+      path: coverage
+      # periodo de rtentcion del artifact antes de ser eliminado 
+      retention-days: 5 
