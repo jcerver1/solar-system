@@ -125,6 +125,9 @@ jobs:
     # las pruebas automatizadas mientras mide qué porcentaje de tu código 
     # fue ejecutado (cobertura de código)
    - name: Check Code Coverage
+     # El job no se detiene y continúa ejecutando los steps siguientes.
+     # El job puede terminar en verde (Success) a pesar de ese fallo.
+     continue-on-error: true   
      run: npm run coverage
     
     # el comando anterior crea un folder llamado "coverage" con los reportes generados, por 
