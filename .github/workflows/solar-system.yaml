@@ -81,6 +81,24 @@ jobs:
         # con esta strategy es como si el job fuera una "plantilla" en donde los valores dinamicos los accedemos
         # de las keys definidas en la matrix. 
         node-version: ${{ matrix.nodejs_version }}
+
+    # Caching dependencies mediante una action
+    - name: Cache NPM dependencies
+      uses: actions/cache@v6
+      id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
+      with:
+        # en el input "path" se indica el folder donde el package manager utilizado descarga y coloca las dependencies.
+        # en el caso del package manager de NodeJS (el cual es npm) las coloca en un folder llamado "node_modules"
+        # cuando se ejecuta el job en el runner, lo que hace es que el folder generado con las dependencies lo coloca
+        # por deault en el workspace default, y como estamos ahí colocados no es necesario indicar un path como tal sino
+        # solamente el name del folder (pues ya estamos en el mismo path)
+        path: node_modules
+        # en el input "key" le damos un unique name a la cache a crear, añadimos hasfile() para asegurar que si algo cambia
+        # en el file "package-lock.json" entonces sea generado un nuevo cache, pues ese file contiene info de los paackages
+        # o dependencies necesarias y si llega a cambiar algo de ahi es necesario crear una nueva cache con las dependencies
+        # actualizadas, si nada cambia en el file entonces el hash generado sigue siendo el mismo y se procede a reutilizar 
+        # esta cache (pues no es necesario crear una nueva)
+        key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
     
     # step para instalar las dependencias del nuestra app del repo descargado (leera el file packages.json para
     # saber que debe instalar mediante npm)
@@ -103,7 +121,9 @@ jobs:
       # el step anterior (accedemos a el mediante su id) tiene un state success o failure ya que 
       # en ambos casos necesitamos saber el porque mediante el reporte generado
       #accedemos al outcome del step anterior para conocer su state (success, failure, etc)
-      if: steps.nodejs-unit-testing-step.outcome == 'failure' || steps.nodejs-unit-testing-step.outcome == 'success'
+      # Recordemos que una expresion if por default se evalua como success() a menos que se indique un status check function
+      # diferente , en este caso vamos a utilizar failure()
+      if: failure() && (steps.nodejs-unit-testing-step.outcome == 'failure' || steps.nodejs-unit-testing-step.outcome == 'success')
       uses: actions/upload-artifact@v7
       with:
         # el name del artifact
@@ -126,6 +146,23 @@ jobs:
      uses: actions/setup-node@v3
      with:
       node-version: 18 
+
+   # Caching dependencies mediante una action
+   - name: Cache NPM dependencies
+     uses: actions/cache@v6
+     with:
+        # en el input "path" se indica el folder donde el package manager utilizado descarga y coloca las dependencies.
+        # en el caso del package manager de NodeJS (el cual es npm) las coloca en un folder llamado "node_modules"
+        # cuando se ejecuta el job en el runner, lo que hace es que el folder generado con las dependencies lo coloca
+        # por deault en el workspace default, y como estamos ahí colocados no es necesario indicar un path como tal sino
+        # solamente el name del folder (pues ya estamos en el mismo path)
+        path: node_modules
+        # en el input "key" le damos un unique name a la cache a crear, añadimos hasfile() para asegurar que si algo cambia
+        # en el file "package-lock.json" entonces sea generado un nuevo cache, pues ese file contiene info de los paackages
+        # o dependencies necesarias y si llega a cambiar algo de ahi es necesario crear una nueva cache con las dependencies
+        # actualizadas, si nada cambia en el file entonces el hash generado sigue siendo el mismo y se procede a reutilizar 
+        # esta cache (pues no es necesario crear una nueva)
+        key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
 
    - name: Install Dependencies
      run: npm install
