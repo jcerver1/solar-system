@@ -45,7 +45,7 @@ jobs:
     # y accedemos a dichos valores en los steps de esta plantilla del job mediante la sintaxis ${{ matrix.key-name}}
     strategy:
       matrix:
-        nodejs_version: [18, 19, 20]
+        nodejs_version: [18, 19]
         operating_system: [ubuntu-latest, macos-latest]
         # de igual manera podemos hacer uso de exclude para evitar ejecutar una combinación de la matriz determinada
         # en este caso estamos indicando que no se ejecute el job resultante de la combinacion 
@@ -87,10 +87,9 @@ jobs:
       uses: actions/cache@v6
       id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
       with:
-        # en el input "path" se indica el folder donde el package manager utilizado descarga y coloca las dependencies.
-        # en el caso del package manager de NodeJS (el cual es npm) las coloca en un folder llamado "node_modules"
-        # cuando se ejecuta el job en el runner, lo que hace es que el folder generado con las dependencies lo coloca
-        # por deault en el workspace default, y como estamos ahí colocados no es necesario indicar un path como tal sino
+        # en el input "path" se indica el folder que queremos guardar en la cache a crear.
+        # en el caso del package manager de NodeJS (el cual es npm) coloca las dependencies en un folder llamado "node_modules"
+        # como estamos en el workspace default no es necesario indicar el path completo, 
         # solamente el name del folder (pues ya estamos en el mismo path)
         path: node_modules
         # en el input "key" le damos un unique name a la cache a crear, añadimos hasfile() para asegurar que si algo cambia
@@ -188,4 +187,25 @@ jobs:
       # artifact
       path: coverage
       # periodo de rtentcion del artifact antes de ser eliminado 
-      retention-days: 5 
+      retention-days: 5
+  
+  #job para todos los temas relacionados a build/push de una imagen Docker en un ACR
+  docker: 
+    name: Containerization
+    #indicamos mediante "needs" aquellos jobs que deben ser finalizados success antes de 
+    #ejecutar este job. En este caso queremos que los jobs de unit test y code coverage
+    #sean finalizados y exitosos para proceder ahora si a crear la imagen Docker de la app
+    needs: [unit-testing, code-coverage]
+    runs-on: ubuntu-latest
+    steps:
+    # step para descargar el repositorio del proyect
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+    #step para hacer login al ACR mediante un SP
+      - name: Login to ACR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ vars.ACR_LOGIN_SERVER }}
+          username: ${{ vars.AZURE_CLIENT_ID }}
+          password: ${{ secrets.AZURE_CLIENT_SECRET }}
