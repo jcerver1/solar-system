@@ -211,7 +211,7 @@ jobs:
           password: ${{ secrets.AZURE_CLIENT_SECRET }}
 
     #step para build la imagen Docker 
-      - name: Build and push
+      - name: Docker image Build
         uses: docker/build-push-action@v7
         with:
           #en el context indicamos el path donde se encuentra el Dockerfile del proyecto
