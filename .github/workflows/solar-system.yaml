@@ -209,3 +209,36 @@ jobs:
           registry: ${{ vars.ACR_LOGIN_SERVER }}
           username: ${{ vars.AZURE_CLIENT_ID }}
           password: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+    #step para build la imagen Docker 
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          #en el context indicamos el path donde se encuentra el Dockerfile del proyecto
+          #en nuestro caso se encuentra en el root path de nuestro proyecto. 
+          context: .
+          #indicamos que no haga el push
+          push: false
+          tags: |
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
+
+    #step para test la imagen Docker
+    #recordemos que el runner tiene docker instalado por lo que ejecutamos los siguientes
+    #comandos mediante "run" para hacer una prueba de que si levanta un container a partir
+    #de la imagen generado 
+      - name: Docker Image Testing
+        #el primer comando es para listar las imagenes y validar que en efecto se haya build 
+        #el segundo comando es para crear el container con la image generado
+        #el comando wget es para hacerle un request a el enpoint "live" de nuestro container
+        run: |
+            docker images
+            docker run --name solar-system-app -d \
+            -p 3000:3000 \
+            -e MONGO_URI=$MONGO_URI \
+            -e MONGO_USERNAME=$MONGO_USERNAME \
+            -e MONGO_PASSWORD=$MONGO_PASSWORD \
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
+
+            echo Testing Image URL using wget
+            wget -q -O - 127.0.0.1:3000/live | grep live
