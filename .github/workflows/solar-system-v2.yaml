@@ -47,7 +47,7 @@ jobs:
     env:
       # ahora la URL del service mongoDB sera localhost:27017 ya que ese service esta run como un service
       #container en nuestro runner y podemos acceder a el mediante el port expuesto del service en el runner
-      MONGO_URI: 'mongodb//localhost:27017/superData'
+      MONGO_URI: 'mongodb://localhost:27017/superData'
       #la imagen Docker utilizada "siddharth67/mongo-db:non-prod" tiene credentials para el service mongoDB
       #vamos a colocar esos valores en la seccion secrets/variables a nivel repo de GH y aqui solo las
       #referenciamos  
