@@ -198,6 +198,7 @@ jobs:
     needs: [unit-testing, code-coverage]
     runs-on: ubuntu-latest
     steps:
+    #  * STEPS PARA BUILD, TEST Y PUSH IMAGEN DOCKER AL ACR
     # step para descargar el repositorio del proyect
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -245,7 +246,7 @@ jobs:
     
     #step para push la imagen Docker (utilizamos la misma action que el build ya que 
     #tambien permite hacer el push)
-      - name: Docker image push
+      - name: Docker image push to ACR
         uses: docker/build-push-action@v7
         with:
           #en el context indicamos el path donde se encuentra el Dockerfile del proyecto
@@ -256,3 +257,30 @@ jobs:
           tags: |
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
+
+
+    #  * STEPS PARA BUILD Y PUSH IMAGEN DOCKER AL GHCR de GH Packages
+
+    #step para hacer login al GHCR mediante el secret GITHUB_TOKEN que crea GH automaticamente
+    # y que tiene los permisos necesarios en el repositorio
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          # para acceder a mi username de GH accedo al GH context el cual contiene mi username.
+          # recordemos que GHCR el username es el mismo que el username de GH
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+    #step para push la imagen Docker en el GHCR
+      - name: Docker image push to GHCR
+        uses: docker/build-push-action@v7
+        with:
+          #en el context indicamos el path donde se encuentra el Dockerfile del proyecto
+          #en nuestro caso se encuentra en el root path de nuestro proyecto. 
+          context: .
+          #indicamos que SI haga el push
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner}}/solar-system:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner}}/solar-system:latest
