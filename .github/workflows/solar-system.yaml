@@ -288,3 +288,5 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner}}/solar-system:${{ github.sha }}
             ghcr.io/${{ github.repository_owner}}/solar-system:latest
+
+   
