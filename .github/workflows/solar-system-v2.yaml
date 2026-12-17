@@ -158,6 +158,48 @@ jobs:
    # * job creado para el code-coverage (realizado mediante el comando npm run coverage)
   code-coverage:
    name: Code Coverage
+   # Vamos a run los steps de este job en un container en lugar de hacerlo de manera 
+   # directa en el runner, para ello utilizamos job container
+   # vamos a utilizar una imagen docker que contenga NodeJS
+   container: 
+    image: node:18
+
+   #como el code coverage run las unit test definidas en mi proyecto, tambien voy a crear
+   #un service container para crear el service mongoDB como un container, tal y como hicimos
+   # en el job "unit-testing" y tambien hacer override las variables de conexion a nivel de job
+
+   # declaramos un service container
+   services:
+      mongo-db:
+        image: siddharth67/mongo-db:non-prod
+        #en este caso no es necesario un port mapeo porque los 2 containers a crear (1 donde 
+        #run los steps del job y otro donde run el service mongoDB) run en el mismo docker
+        #host (el runner) por ende se puede referenciar entre ellos utilizando sus name container
+        # que definimos. 
+          #ports:
+         #  - 27017:27017
+        #utilizamos la propiedad options que Permite pasar flags adicionales al comando 
+        #"docker create" que se ejecuta cuando se esta creando este service container, en este 
+        #caso indicamos la flag --name para darle un name al container a crear. 
+        options: 
+          --name mongo
+        
+      #vamos a override las variables relacionadas al tema de conexion a la DB de mongo, cuando una 
+      #variable aparece definida tanto a nivel workflow como a nivel job , tiene prioridad
+      #la definida a nivel job, por lo tanto se toma el valor de esa variable y se utiliza en todo el job
+   env:
+      # ahora para la URL del service mongoDB puedo utilizar tanto "localhost:27017" como el name del container
+      # indicado para el container que quiero comunicarme , por lo tanto utilizamos el name del container 
+      # que tiene el service de mongoDB el cual se llama "mongo"
+      MONGO_URI: 'mongodb://mongo:27017/superData'
+      #la imagen Docker utilizada "siddharth67/mongo-db:non-prod" tiene credentials para el service mongoDB
+      #vamos a colocar esos valores en la seccion secrets/variables a nivel repo de GH y aqui solo las
+      #referenciamos  
+      MONGO_USERNAME: ${{ vars.MONGO_USERNAME_TEST }}
+      MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD_TEST }}
+
+   #recordemos que "runs-on" se declara si o si, independiente de si utilizamos
+   #service container o job container
    runs-on: ubuntu-latest
    steps:
    #step para descargar el repositorio
@@ -165,11 +207,14 @@ jobs:
      uses: actions/checkout@v4
    
     # steps para configurar nodeJS e install dependencias 
-   - name: Setup NodeJS Version - 18
-     uses: actions/setup-node@v3
-     with:
-      node-version: 18 
-
+    # al utilizar una imagen Docker con nodeJS ya bien con todo
+    # lo necesario por lo que podemos comentar este step ya que
+    # ya no es necesario. 
+#   - name: Setup NodeJS Version - 18
+#     uses: actions/setup-node@v3
+#     with:
+#      node-version: 18 
+ 
    # Caching dependencies mediante una action
    - name: Cache NPM dependencies
      uses: actions/cache@v6
