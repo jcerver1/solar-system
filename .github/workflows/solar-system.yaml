@@ -196,6 +196,10 @@ jobs:
     #ejecutar este job. En este caso queremos que los jobs de unit test y code coverage
     #sean finalizados y exitosos para proceder ahora si a crear la imagen Docker de la app
     needs: [unit-testing, code-coverage]
+    # añadimos permisos al secret GITHUB_TOKEN para que pueda create packages en GH packages.
+    # de tal manera que el secret/token creado en la ejecución tendra estos permisos.  
+    permissions: 
+        packages: write
     runs-on: ubuntu-latest
     steps:
     #  * STEPS PARA BUILD, TEST Y PUSH IMAGEN DOCKER AL ACR
