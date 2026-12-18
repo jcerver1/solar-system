@@ -17,6 +17,9 @@ jobs:
   dev-deploy:
     runs-on: ubuntu-latest
     steps:
+      # * ESTA PRIMERO PARTE DE STEPS Y ACTIONS ES PARA AUTENTICARNOS EN AZURE Y 
+      #   ACCESO AL AKS
+
       #steps para hacer Az login en el runner y poder autenticarnos 
       #en Azure mediante OpenID Connect — OIDC con Federated Credentials
       - name: Azure login
@@ -48,8 +51,8 @@ jobs:
       # hicimos el az login ahi establecimos la subscription a utilizar
       - uses: azure/aks-set-context@v5
         with:
-          resource-group: 'dmx-rg-dev-operations-scus'
-          cluster-name: 'dmx-aks-operaciones-dev'
+          resource-group: 'dmx-rg-appcliente-wcc-wpc-dev'
+          cluster-name: 'dmx-aks-clientes-scus-dev-01'
           admin: 'false'
           use-kubelogin: 'true'
 
