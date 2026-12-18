@@ -6,8 +6,10 @@ on:
     branches:
       - main
       - 'feature/*'
-    
+  
 permissions:
+  #debemos especificar el permiso "id-token" (que puede ser a nivel workflow o job)
+  #para que GH pueda emitir/generar un OIDC token
   id-token: write
   contents: read
 
@@ -24,6 +26,7 @@ jobs:
       #en Azure mediante OpenID Connect — OIDC con Federated Credentials
       - name: Azure login
         uses: azure/login@v3
+        # Le pasamos los inputs que requiere la action
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -49,10 +52,19 @@ jobs:
 
       # step para configurar el context del AKS a utilizar, cuando
       # hicimos el az login ahi establecimos la subscription a utilizar
+      # esta action por debajo ejecuta el sig comando para obtiene las 
+      # credentials de acceso al AKS 
+      # az aks get-credentials --resource-group dmx-rg-appcliente-wcc-wpc-dev 
+      #              --name dmx-aks-clientes-scus-dev-01 --overwrite-existing
       - uses: azure/aks-set-context@v5
         with:
           resource-group: 'dmx-rg-appcliente-wcc-wpc-dev'
           cluster-name: 'dmx-aks-clientes-scus-dev-01'
+          # If you are executing this Action as a non-admin user, you need to 
+          # use-kubelogin Action input to true for it to work.
+          # convierte ese kubeconfig para que, en lugar de pedir un login interactivo 
+          # o usar credenciales de administrador de alto privilegio, reutilice 
+          # directamente el token de la sesión de Azure CLI que obtuviste en el Step 1 con OIDC
           admin: 'false'
           use-kubelogin: 'true'
 

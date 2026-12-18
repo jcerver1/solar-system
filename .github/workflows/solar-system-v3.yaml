@@ -369,17 +369,78 @@ jobs:
     # app a deployar.
     needs: [docker]
     runs-on: ubuntu-latest
+    permissions:
+    #debemos especificar el permiso "id-token" (que puede ser a nivel workflow o job)
+    #para que GH pueda emitir/generar un OIDC token
+      id-token: write
+      contents: read 
+
     steps:
 
       #step para descargar el repositorio
       - name: Checkout Repository
         uses: actions/checkout@v4
+      
+      # * ESTA PRIMERO PARTE DE STEPS Y ACTIONS ES PARA AUTENTICARNOS EN AZURE Y 
+      #   ACCESO AL AKS
 
+      #steps para hacer Az login en el runner y poder autenticarnos 
+      #en Azure mediante OpenID Connect — OIDC con Federated Credentials
+      - name: Azure login
+        uses: azure/login@v3
+        # Le pasamos los inputs que requiere la action
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      #validamos que se haya hecho el login
+      - name: Azure CLI script
+        uses: azure/cli@v2
+        with:
+          azcliversion: latest 
+          inlineScript: |
+            az account show
+      
       # action para instalar kubectl
       - uses: azure/setup-kubectl@v4
 
+      # action para install kubelogin para evitar interacción manual
+      # de login al momento de acceder al AKS
+      - name: Set up kubelogin for non-interactive login
+        uses: azure/use-kubelogin@v1.2
+        with:
+          kubelogin-version: 'v0.0.24'
+
+      # step para configurar el context del AKS a utilizar, cuando
+      # hicimos el az login ahi establecimos la subscription a utilizar
+      # esta action por debajo ejecuta el sig comando para obtiene las 
+      # credentials de acceso al AKS 
+      # az aks get-credentials --resource-group dmx-rg-appcliente-wcc-wpc-dev 
+      #              --name dmx-aks-clientes-scus-dev-01 --overwrite-existing
+      - uses: azure/aks-set-context@v5
+        with:
+          resource-group: 'dmx-rg-appcliente-wcc-wpc-dev'
+          cluster-name: 'dmx-aks-clientes-scus-dev-01'
+          # If you are executing this Action as a non-admin user, you need to 
+          # use-kubelogin Action input to true for it to work.
+          # convierte ese kubeconfig para que, en lugar de pedir un login interactivo 
+          # o usar credenciales de administrador de alto privilegio, reutilice 
+          # directamente el token de la sesión de Azure CLI que obtuviste en el Step 1 con OIDC
+          admin: 'false'
+          use-kubelogin: 'true'
+
+
       # step para validar info del cluster y version de kubectl
       - name: Fetch k8s cluster details
-        run: |
-          kubectl version --short
-          kubectl get nodes
+        run: | 
+          kubectl version 
+          kubectl get ns 
+      
+      # step para listar los manifest yaml de nuestra app descargados del repo
+      - name: validar manifest yaml app
+        run:  |
+          ls -la
+          ls kubernetes/
+
+     
