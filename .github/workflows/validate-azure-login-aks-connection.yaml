@@ -32,4 +32,4 @@ jobs:
           #- name: Fetch k8s cluster details
           #  run: |
           #    kubectl version --short
-          #    kubectl get nodes
+          #    kubectl get nodes 
