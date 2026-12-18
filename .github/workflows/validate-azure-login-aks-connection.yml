@@ -2,6 +2,10 @@ name: workflow-azure-login-aks
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'feature/*'
     
 permissions:
   id-token: write
