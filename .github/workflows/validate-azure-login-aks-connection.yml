@@ -33,6 +33,16 @@ jobs:
           azcliversion: latest 
           inlineScript: |
             az account show
+      
+      # action para instalar kubectl
+      - uses: azure/setup-kubectl@v4
+
+      # action para install kubelogin para evitar interacción manual
+      # de login al momento de acceder al AKS
+      - name: Set up kubelogin for non-interactive login
+        uses: azure/use-kubelogin@v1.2
+        with:
+          kubelogin-version: 'v0.0.24'
 
       # step para configurar el context del AKS a utilizar, cuando
       # hicimos el az login ahi establecimos la subscription a utilizar
@@ -43,8 +53,7 @@ jobs:
           admin: 'false'
           use-kubelogin: 'true'
 
-      # action para instalar kubectl
-      - uses: azure/setup-kubectl@v4
+
       # step para validar info del cluster y version de kubectl
       - name: Fetch k8s cluster details
         run: | 
