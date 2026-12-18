@@ -1,4 +1,4 @@
-name: workflow validacion conectividad AKS - GH
+name: workflow-azure-login-aks
 
 on:
   workflow_dispatch:
