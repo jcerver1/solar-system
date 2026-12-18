@@ -1,4 +1,6 @@
-name: Solar System Workflow
+name: Solar System Workflow CI
+
+# --- ESTA PARTE DEL WORKFLOW ES PARA EL CONTINUOUS INTEGRATION -----
 
 # Recordemos que Los events dentro de "on" son completamente independientes y funcionan con lógica O (OR).
 # Basta con que ocurra uno de los eventos y se cumplan sus propios filtros para que el workflow se dispare
@@ -356,5 +358,3 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner}}/solar-system:${{ github.sha }}
             ghcr.io/${{ github.repository_owner}}/solar-system:latest
-
-   

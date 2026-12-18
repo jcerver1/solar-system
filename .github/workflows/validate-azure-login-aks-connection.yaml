@@ -1,0 +1,35 @@
+name: workflow validacion conectividad AKS - GH
+
+on:
+  workflow_dispatch:
+    
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+    # Job para deploy la app en un DEV namespace del AKS
+    dev-deploy:
+        runs-on: ubuntu-latest
+        steps:
+          - name: Azure login
+            uses: azure/login@v3
+            with:
+              client-id: ${{ secrets.AZURE_CLIENT_ID }}
+              tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+              subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+          - name: Azure CLI script
+            uses: azure/cli@v2
+            with:
+              azcliversion: latest
+              inlineScript: |
+                az account show
+
+          # action para instalar kubectl
+          #- uses: azure/setup-kubectl@v4
+          # step para validar info del cluster y version de kubectl
+          #- name: Fetch k8s cluster details
+          #  run: |
+          #    kubectl version --short
+          #    kubectl get nodes
