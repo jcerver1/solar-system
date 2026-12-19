@@ -442,5 +442,25 @@ jobs:
         run:  |
           ls -la
           ls kubernetes/
+      
+      # step para reemplazar placeholders definidos
+      - name: Replace Token/placeholders in Manifest files
+        uses: cschleiden/replace-tokens@v1
+        with:
+          tokenPrefix: '${'
+          tokenSuffix: '}'
+          files: '["kubernetes/development/*.yaml"]'
+        env:
+          NAMESPACE: ${{ vars.NAMESPACE }}
+          REPLICAS: ${{ vars.REPLICAS }}
+          K8S_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
+      
+      # step validar placeholders reemplazados en los manifests
+      - name: check files manifest before deploy
+        run: |
+          cat kubernetes/development/*.yaml
+      
+          
+          
 
      
