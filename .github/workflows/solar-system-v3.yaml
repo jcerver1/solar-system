@@ -323,7 +323,7 @@ jobs:
         #el comando wget es para hacerle un request a el enpoint "live" de nuestro container
         run: |
             docker images
-            docker run --name solar-system-app -d \
+            docker run --platform linux/arm64 --name solar-system-app -d \
             -p 3000:3000 \
             -e MONGO_URI=$MONGO_URI \
             -e MONGO_USERNAME=$MONGO_USERNAME \
