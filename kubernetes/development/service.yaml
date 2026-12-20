@@ -7,6 +7,7 @@ metadata:
   namespace: ${NAMESPACE}
   annotations:
     service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-load-balancer-internal-subnet: "snet-aks-dev"
 spec:
   ports:
   - port: 3000

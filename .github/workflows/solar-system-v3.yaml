@@ -460,6 +460,33 @@ jobs:
         run: |
           cat kubernetes/development/*.yaml
       
+      # step para crear el secret "mongo-db-creds" que requiere nuestra app para
+      # la conexion con mongoDB, este secret esta referenciado en el 
+      # manifest dp de nuestra app. las variables "env" las tenemos definidas 
+      # a nivel de workflow al inicio de este workflow. 
+      - name: Create MongoDB Secret
+        env:
+          #var declarada en GH variables a nivel de repo
+          NAMESPACE: ${{ vars.NAMESPACE }}
+          # vars declaradas al inicio del worklow
+          MONGO_URI: ${{ env.MONGO_URI }}
+          MONGO_USERNAME: ${{ env.MONGO_USERNAME }}
+          #secret declarada en GH secrets a nivel de repo
+          MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+        run: |
+          kubectl -n "$NAMESPACE" create secret generic mongo-db-creds \
+            --from-literal="MONGO_URI=$MONGO_URI" \
+            --from-literal="MONGO_USERNAME=$MONGO_USERNAME" \
+            --from-literal="MONGO_PASSWORD=$MONGO_PASSWORD" \
+            --save-config \
+            --dry-run=client \
+            -o yaml | kubectl apply -f -
+
+      # step para hacer el deploy al environment de DEV
+      - name: Deploy to DEV Env
+        run: |
+          kubectl apply -f kubernetes/development/*.yaml
+      
           
           
 
