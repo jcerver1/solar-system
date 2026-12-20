@@ -485,7 +485,7 @@ jobs:
       # step para hacer el deploy al environment de DEV
       - name: Deploy to DEV Env
         run: |
-          kubectl apply -f kubernetes/development/*.yaml
+          kubectl apply -f kubernetes/development
       
           
           
