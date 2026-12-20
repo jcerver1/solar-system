@@ -285,6 +285,18 @@ jobs:
           username: ${{ vars.AZURE_CLIENT_ID }}
           password: ${{ secrets.AZURE_CLIENT_SECRET }}
 
+    # Añadimos estos steps para Agregar emulación QEMU y Buildx en tu job de Docker para que
+    # GitHub Actions genere la imagen compatible con tu nodo ARM64 
+    # (o multi-arquitectura para que funcione tanto en tu PC como en AKS).
+    # Esto debido a que el AKS "dmx-aks-clientes-scus-dev-01" utilizado tiene arqiuitectura 
+    # linux/arm64 y por default la action del build la imagen docker construye la imagen utilizando
+    # una arquitectura linux/amd64.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
     #step para build la imagen Docker 
       - name: Docker image Build
         uses: docker/build-push-action@v7
@@ -294,6 +306,9 @@ jobs:
           context: .
           #indicamos que no haga el push
           push: false
+          #indicamos que compile la imagen para la plataforma linux/arm64 ya que nuestros
+          #AKS sus nodos tienen esa arquitectura. 
+          platforms: linux/arm64
           tags: |
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
@@ -465,6 +480,10 @@ jobs:
       # manifest dp de nuestra app. las variables "env" las tenemos definidas 
       # a nivel de workflow al inicio de este workflow. 
       - name: Create MongoDB Secret
+        # es best practices no inyectar/acceder de manera directa a las vars, env, secrets
+        # de manera directa en comandos bash dentro de "run" porque si tiene algun caracter
+        # especial puede fallar, es mejor declarar la seccion "env" , definir ahi las vars
+        # y ahora si hacer referencia a ellas en los comandos dentro de "run"
         env:
           #var declarada en GH variables a nivel de repo
           NAMESPACE: ${{ vars.NAMESPACE }}
