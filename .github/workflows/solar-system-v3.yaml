@@ -308,7 +308,7 @@ jobs:
           push: false
           #indicamos que compile la imagen para la plataforma linux/arm64 ya que nuestros
           #AKS sus nodos tienen esa arquitectura. 
-          platforms: linux/arm64
+          platforms: linux/arm64 
           tags: |
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
@@ -343,6 +343,9 @@ jobs:
           context: .
           #indicamos que SI haga el push
           push: true
+          #indicamos que push la imagen para la plataforma linux/arm64 ya que nuestros
+          #AKS sus nodos tienen esa arquitectura. 
+          platforms: linux/arm64
           tags: |
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
             ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
