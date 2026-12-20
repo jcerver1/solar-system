@@ -387,6 +387,11 @@ jobs:
     # app a deployar.
     needs: [docker]
     runs-on: ubuntu-latest
+    # 1. Exponemos el output del step a nivel de job
+    outputs:
+      # creamos el output "APP_SVC_IP" y para su valor accedemos al id del step
+      # y al name de la var creada que contiene el valor. 
+      APP_SVC_IP: ${{ steps.get-svc-ip.outputs.svc_ip }}
     permissions:
     #debemos especificar el permiso "id-token" (que puede ser a nivel workflow o job)
     #para que GH pueda emitir/generar un OIDC token
@@ -508,7 +513,37 @@ jobs:
       - name: Deploy to DEV Env
         run: |
           kubectl apply -f kubernetes/development
-      
+
+      # 2. Extraemos la EXTERNAL-IP del Service y la guardamos en $GITHUB_OUTPUT
+      - name: Get Solar System Service IP
+        id: get-svc-ip
+        # la IP la guardamos en la var "svc_ip" y mandamos esa var al file del path "$GITHUB_OUTPUT"
+        # para que podamos acceder a ella y referenciarla en el output "APP_SVC_IP" que creamos en 
+        # este job
+        run: |
+          SVC_IP=$(kubectl get svc solar-system -n ${{ vars.NAMESPACE }} -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          echo "IP obtenida: $SVC_IP"
+          echo "svc_ip=$SVC_IP" >> "$GITHUB_OUTPUT"
+
+
+  # job para realizar un integration test una vez deploy la app
+  # en el AKS 
+  integration-testing:
+    name: Dev Integration Testing
+    # es necesario indicar la dependencia hacia el job que tiene
+    # los outputs que queremos acceder 
+    needs: dev-deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test URL Output using CURL and JQ
+        env:
+          # accedemos el output "APP_SVC_IP" del job "dev-deploy" y ese valor
+          # lo gaurdamos en esta var "URL"
+          URL: ${{ needs.dev-deploy.outputs.APP_SVC_IP }}
+        run: |
+          echo "Probando endpoint: http://$URL:3000/live"
+          echo "-------------------------------------------------"
+          curl -s -f "http://$URL:3000/live" | jq -r .status | grep -i live     
           
           
 
