@@ -378,7 +378,7 @@ jobs:
             ghcr.io/${{ github.repository_owner}}/solar-system:latest
 
 
-# --- ESTA PARTE DEL WORKFLOW ES PARA EL CONTINUOUS DEPLOYMENT -----
+# --- ESTA PARTE DEL WORKFLOW ES PARA EL CONTINUOUS DEPLOYMENT DEL AMBIENTE DE DEV -----
 
   # Job para deploy la app en un DEV namespace del AKS
   dev-deploy:
@@ -486,8 +486,12 @@ jobs:
           tokenSuffix: '}'
           files: '["kubernetes/development/*.yaml"]'
         env:
+          # estas 2 vars estan definidas tanto a nivel repo como a nivel environment
+          # pero tomara preferencia las del nivel environment porque este job esta 
+          # utilizando dicho environment
           NAMESPACE: ${{ vars.NAMESPACE }}
           REPLICAS: ${{ vars.REPLICAS }}
+          # esta var esta definida a nivel repositorio
           K8S_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
       
       # step validar placeholders reemplazados en los manifests
@@ -539,8 +543,8 @@ jobs:
 
 
   # job para realizar un integration test una vez deploy la app
-  # en el AKS 
-  integration-testing:
+  # en el AKS para el ambiente de DEV
+  dev-integration-testing:
     name: Dev Integration Testing
     # es necesario indicar la dependencia hacia el job que tiene
     # los outputs que queremos acceder 
@@ -553,6 +557,192 @@ jobs:
           # accedemos el output "APP_SVC_IP" del job "dev-deploy" y ese valor
           # lo gaurdamos en esta var "URL"
           URL: ${{ needs.dev-deploy.outputs.APP_SVC_IP }}
+        run: |
+          echo "Probando endpoint: http://$URL:3000/live"
+          echo "-------------------------------------------------"
+          curl --max-time 5 -s -f "http://$URL:3000/live" | jq -r .status | grep -i live     
+          
+
+# --- ESTA PARTE DEL WORKFLOW ES PARA EL CONTINUOUS DEPLOYMENT DEL AMBIENTE DE PRD -----
+
+  # Job para deploy la app en un DEV namespace del AKS
+  prod-deploy:
+    # para poder ejecutar este job debemos asegurar que el job de testing de la app
+    # en el ambiente de DEV haya finalizado con exito 
+    needs: [dev-integration-testing]
+
+    # definimos que este job se le va a aplicar lo configurado y ejecutarse en el environment indicado
+    environment:
+      # Especifica el nombre del entorno. Le indica a 
+      # GitHub qué secretos, variables y reglas de protección cargar antes de ejecutar el job.
+      # como los GH environments son aislados, podemos reutilizar los mismos names para outputs, vars, etc
+      # que el environment "development", pues no habria conflictos. 
+      name: production
+      # Define el enlace web donde queda desplegada tu aplicación. Sirve para que GitHub
+      # muestre un acceso directo clicable en el grafo del workflow y en el historial de 
+      # Deployments del repositorio.
+      # para la url recordemos que la IP la guardamos en la var "svc_ip" y mandamos 
+      # esa var al file del path "$GITHUB_OUTPUT"
+      url: http://${{ steps.get-svc-ip.outputs.svc_ip }}:3000
+    runs-on: ubuntu-latest
+    # 1. Exponemos el output del step a nivel de job
+    outputs:
+      # creamos el output "APP_SVC_IP" y para su valor accedemos al id del step
+      # y al name de la var creada que contiene el valor. 
+      APP_SVC_IP: ${{ steps.get-svc-ip.outputs.svc_ip }}
+    permissions:
+    #debemos especificar el permiso "id-token" (que puede ser a nivel workflow o job)
+    #para que GH pueda emitir/generar un OIDC token
+      id-token: write
+      contents: read 
+
+    steps:
+
+      #step para descargar el repositorio
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+      
+      # * ESTA PRIMERO PARTE DE STEPS Y ACTIONS ES PARA AUTENTICARNOS EN AZURE Y 
+      #   ACCESO AL AKS
+
+      #steps para hacer Az login en el runner y poder autenticarnos 
+      #en Azure mediante OpenID Connect — OIDC con Federated Credentials
+      - name: Azure login
+        uses: azure/login@v3
+        # Le pasamos los inputs que requiere la action
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      #validamos que se haya hecho el login
+      - name: Azure CLI script
+        uses: azure/cli@v2
+        with:
+          azcliversion: latest 
+          inlineScript: |
+            az account show
+      
+      # action para instalar kubectl
+      - uses: azure/setup-kubectl@v4
+
+      # action para install kubelogin para evitar interacción manual
+      # de login al momento de acceder al AKS
+      - name: Set up kubelogin for non-interactive login
+        uses: azure/use-kubelogin@v1.2
+        with:
+          kubelogin-version: 'v0.0.24'
+
+      # step para configurar el context del AKS a utilizar, cuando
+      # hicimos el az login ahi establecimos la subscription a utilizar
+      # esta action por debajo ejecuta el sig comando para obtiene las 
+      # credentials de acceso al AKS 
+      # az aks get-credentials --resource-group dmx-rg-appcliente-wcc-wpc-dev 
+      #              --name dmx-aks-clientes-scus-dev-01 --overwrite-existing
+      - uses: azure/aks-set-context@v5
+        with:
+          resource-group: 'dmx-rg-appcliente-wcc-wpc-dev'
+          cluster-name: 'dmx-aks-clientes-scus-dev-01'
+          # If you are executing this Action as a non-admin user, you need to 
+          # use-kubelogin Action input to true for it to work.
+          # convierte ese kubeconfig para que, en lugar de pedir un login interactivo 
+          # o usar credenciales de administrador de alto privilegio, reutilice 
+          # directamente el token de la sesión de Azure CLI que obtuviste en el Step 1 con OIDC
+          admin: 'false'
+          use-kubelogin: 'true'
+
+
+      # step para validar info del cluster y version de kubectl
+      - name: Fetch k8s cluster details
+        run: | 
+          kubectl version 
+          kubectl get ns 
+      
+      # step para listar los manifest yaml de nuestra app descargados del repo
+      - name: validar manifest yaml app
+        run:  |
+          ls -la
+          ls kubernetes/
+      
+      # step para reemplazar placeholders definidos
+      - name: Replace Token/placeholders in Manifest files
+        uses: cschleiden/replace-tokens@v1
+        with:
+          tokenPrefix: '${'
+          tokenSuffix: '}'
+          files: '["kubernetes/production/*.yaml"]'
+        env:
+          # estas 2 vars estan definidas tanto a nivel repo como a nivel environment
+          # pero tomara preferencia las del nivel environment porque este job esta 
+          # utilizando dicho environment
+          NAMESPACE: ${{ vars.NAMESPACE }}
+          REPLICAS: ${{ vars.REPLICAS }}
+          # esta var esta definida a nivel repositorio
+          K8S_IMAGE: ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
+      
+      # step validar placeholders reemplazados en los manifests
+      - name: check files manifest before deploy
+        run: |
+          cat kubernetes/production/*.yaml
+      
+      # step para crear el secret "mongo-db-creds" que requiere nuestra app para
+      # la conexion con mongoDB, este secret esta referenciado en el 
+      # manifest dp de nuestra app. las variables "env" las tenemos definidas 
+      # a nivel de workflow al inicio de este workflow. 
+      - name: Create MongoDB Secret
+        # es best practices no inyectar/acceder de manera directa a las vars, env, secrets
+        # de manera directa en comandos bash dentro de "run" porque si tiene algun caracter
+        # especial puede fallar, es mejor declarar la seccion "env" , definir ahi las vars
+        # y ahora si hacer referencia a ellas en los comandos dentro de "run"
+        env:
+          #var declarada en GH variables a nivel de repo y environment
+          NAMESPACE: ${{ vars.NAMESPACE }}
+          # vars declaradas al inicio del worklow
+          MONGO_URI: ${{ env.MONGO_URI }}
+          MONGO_USERNAME: ${{ env.MONGO_USERNAME }}
+          #secret declarada en GH secrets a nivel de repo
+          MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+        run: |
+          kubectl -n "$NAMESPACE" create secret generic mongo-db-creds \
+            --from-literal="MONGO_URI=$MONGO_URI" \
+            --from-literal="MONGO_USERNAME=$MONGO_USERNAME" \
+            --from-literal="MONGO_PASSWORD=$MONGO_PASSWORD" \
+            --save-config \
+            --dry-run=client \
+            -o yaml | kubectl apply -f -
+
+      # step para hacer el deploy al environment de DEV 
+      - name: Deploy to PRD Env
+        run: |
+          kubectl apply -f kubernetes/production
+
+      # 2. Extraemos la EXTERNAL-IP del Service y la guardamos en $GITHUB_OUTPUT
+      - name: Get Solar System Service IP
+        id: get-svc-ip
+        # la IP la guardamos en la var "svc_ip" y mandamos esa var al file del path "$GITHUB_OUTPUT"
+        # para que podamos acceder a ella y referenciarla en el output "APP_SVC_IP" que creamos en 
+        # este job
+        run: |
+          SVC_IP=$(kubectl get svc solar-system -n ${{ vars.NAMESPACE }} -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+          echo "IP obtenida: $SVC_IP"
+          echo "svc_ip=$SVC_IP" >> "$GITHUB_OUTPUT"
+
+
+  # job para realizar un integration test una vez deploy la app
+  # en el AKS para el ambiente de DEV
+  prod-integration-testing:
+    name: Prod Integration Testing
+    # es necesario indicar la dependencia hacia el job que tiene
+    # los outputs que queremos acceder 
+    needs: prod-deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test URL Output using CURL and JQ
+        continue-on-error: true   # <-- Permite que el job termine en verde aunque falle el step
+        env:
+          # accedemos el output "APP_SVC_IP" del job "dev-deploy" y ese valor
+          # lo gaurdamos en esta var "URL"
+          URL: ${{ needs.prod-deploy.outputs.APP_SVC_IP }}
         run: |
           echo "Probando endpoint: http://$URL:3000/live"
           echo "-------------------------------------------------"
