@@ -5,6 +5,9 @@ metadata:
     app: solar-system
   name: solar-system
   namespace: ${NAMESPACE}
+  annotations:
+    "service.beta.kubernetes.io/azure-load-balancer-internal": "true"
+    "service.beta.kubernetes.io/azure-load-balancer-internal-subnet": "snet-aks-dev"
 spec:
   ports:
   - port: 3000
@@ -12,4 +15,4 @@ spec:
     targetPort: 3000
   selector:
     app: solar-system 
-  type: NodePort
+  type: LoadBalancer
