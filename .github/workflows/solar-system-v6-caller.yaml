@@ -1,0 +1,457 @@
+name: Solar System Workflow CICD caller
+
+# --- ESTA PARTE DEL WORKFLOW ES PARA EL CONTINUOUS INTEGRATION -----
+
+# Recordemos que Los events dentro de "on" son completamente independientes y funcionan con lógica O (OR).
+# Basta con que ocurra uno de los eventos y se cumplan sus propios filtros para que el workflow se dispare
+
+# este workflow sera trigger cuando ocurra el evento workflow_dispatch (ejecución manual) o cuando ocurra un
+# push. En el event trigger "push" estamos configurando el event filter branches para que este workflow sea
+# ejecutado si el push va a la rama main o cualquier otra rama que lleve como prefijo "feature/*" en su name
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - 'feature/*'
+
+# nuestra app en el file "app.js" hace referencia a variables correspondientes a la conexión con mongoDB.
+# esas variables (junto con su valores) vamos a definirlas a nivel del workflow (aunte tambien se puede
+# a nivel step o job). Para el value de la password la vamos a cargar como un secret en GHA y accedemos
+# a ella mediante la sintaxis ${{ secrets.NOMBRE_DEL_SECRETO }} 
+# mismo tema para el user, solo que para esa la cargamos como una variable normal en GHA y y accedemos
+# a ella mediante la sintaxis ${{ vars.NOMBRE_VARIABLE }} 
+env:
+  MONGO_URI: 'mongodb+srv://supercluster.d83jj.mongodb.net/superData'
+  MONGO_USERNAME: ${{ vars.MONGO_USERNAME }}
+  MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+
+jobs:
+ # * job creado para las unit-testing (realizado mediante el comando npm test)
+ # "unit-testing" es el Job ID, Sirve para referenciar este job desde otros jobs en el código YAML.
+  unit-testing:
+    #name que se muestra en la GUI de GHA para el job (Opcional, si se omite se coloca el name del job ID)
+    name: Unit Testing
+    # declaramos un service container
+    services:
+      mongo-db:
+        image: siddharth67/mongo-db:non-prod
+        #el service de mongo por default listen en port 27017, y como los steps de este job 
+        #run de manera directa en el runner , es necesario mapear puertos para poder acceder
+        #a este service container a traves de un port del runner. vamos a utilizar los mismos
+        #ports donde <puerto_host>:<puerto_contenedor>
+        ports:
+          - 27017:27017
+        
+      #vamos a override las variables relacionadas al tema de conexion a la DB de mongo, cuando una 
+      #variable aparece definida tanto a nivel workflow como a nivel job , tiene prioridad
+      #la definida a nivel job, por lo tanto se toma el valor de esa variable y se utiliza en todo el job
+    env:
+      # ahora la URL del service mongoDB sera localhost:27017 ya que ese service esta run como un service
+      #container en nuestro runner y podemos acceder a el mediante el port expuesto del service en el runner
+      MONGO_URI: 'mongodb://localhost:27017/superData'
+      #la imagen Docker utilizada "siddharth67/mongo-db:non-prod" tiene credentials para el service mongoDB
+      #vamos a colocar esos valores en la seccion secrets/variables a nivel repo de GH y aqui solo las
+      #referenciamos  
+      MONGO_USERNAME: ${{ vars.MONGO_USERNAME_TEST }}
+      MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD_TEST }}
+
+    # vamos a utilizar startegy matrix  para poder ejecutar este job de unit test en diferentes versiones de nodeJS y SO.
+    # lo que va a pasar es que se va a crear un matriz con todas las conbinaciones posibles de los values
+    # indicados en la keys definidas dentro de strategy.matrix , de tal manera que cada combinacion resultante
+    # es un job, esos jobs se van a ejecutar en paralelo en un runner diferente.
+
+    # con esto evitamos copiar y pegar el mismo job muchas veces en el workflow en donde estariamos cambiando 
+    # por ej el runs-on y la version de nodeJS a utilizar.
+
+    # Con el uso de strategy matrix evitamos ese duplicado de codigo y solo indicamos mediante key-values 
+    # los valores que van cambiando para cada job que será creado a partir de la combinación.
+    # Es como si crearamos una "plantilla" en donde definimos los valores dinamicos
+    # y accedemos a dichos valores en los steps de esta plantilla del job mediante la sintaxis ${{ matrix.key-name}}
+    strategy:
+      matrix:
+        nodejs_version: [18, 19]
+        operating_system: [ubuntu-latest, macos-latest]
+        # de igual manera podemos hacer uso de exclude para evitar ejecutar una combinación de la matriz determinada
+        # en este caso estamos indicando que no se ejecute el job resultante de la combinacion 
+        # {nodejs_version: 18, operating_system: macos-latest  }
+        exclude:
+          - nodejs_version: 18
+            operating_system: macos-latest
+         # excluimos tambien estas combiancion que involucran mac-os ya que el los jobs de estas combinaciones
+         # se quedan en queue.
+          - nodejs_version: 19
+            operating_system: macos-latest
+          - nodejs_version: 20
+            operating_system: macos-latest
+
+    # en la propiedad runs-on se coloca el SO del runner donde seran ejecutados los steps del job,
+    # cada job es independiente y se ejecuta en un runner diferente en paralelo por default
+    # como estamos utilizando strategy matrix accedemos a la key que contiene los values, recordemos que 
+    # con esta strategy es como si el job fuera una "plantilla" en donde los valores dinamicos los accedemos
+    # de las keys definidas en la matrix. 
+    runs-on: ${{ matrix.operating_system }}
+    steps:
+    # step para descargar el repositorio donde se ejecuta y alamcena este workflow, hacemos uso de una action
+    - name: Checkout Repository
+      uses: actions/checkout@v4
+
+    # step para instalar y setup NodeJS que utilizara nuestra app. Lo hacemos a traves de una action la cual
+    # le indicamos los inputs mediante "with" para configurarlo.
+    # la propiedad “with” sirve para pasar parámetros de entrada (inputs) a una Action. 
+    # Es exactamente el equivalente a pasar argumentos a una función en programación.
+    - name: Setup NodeJS Version - ${{ matrix.nodejs_version }}
+      uses: actions/setup-node@v3
+      with:
+        # con esta strategy es como si el job fuera una "plantilla" en donde los valores dinamicos los accedemos
+        # de las keys definidas en la matrix. 
+        node-version: ${{ matrix.nodejs_version }}
+
+    # Caching dependencies mediante una action
+    - name: Cache NPM dependencies
+      uses: actions/cache@v6
+      id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
+      with:
+        # en el input "path" se indica el folder que queremos guardar en la cache a crear.
+        # en el caso del package manager de NodeJS (el cual es npm) coloca las dependencies en un folder llamado "node_modules"
+        # como estamos en el workspace default no es necesario indicar el path completo, 
+        # solamente el name del folder (pues ya estamos en el mismo path)
+        path: node_modules
+        # en el input "key" le damos un unique name a la cache a crear, añadimos hasfile() para asegurar que si algo cambia
+        # en el file "package-lock.json" entonces sea generado un nuevo cache, pues ese file contiene info de los paackages
+        # o dependencies necesarias y si llega a cambiar algo de ahi es necesario crear una nueva cache con las dependencies
+        # actualizadas, si nada cambia en el file entonces el hash generado sigue siendo el mismo y se procede a reutilizar 
+        # esta cache (pues no es necesario crear una nueva)
+        key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
+    
+    # step para instalar las dependencias del nuestra app del repo descargado (leera el file packages.json para
+    # saber que debe instalar mediante npm)
+    # 
+    - name: Install Dependencies
+      run: npm install
+    
+    # step para ejecutar las unit test (leera el file app-test.js que descargo del repo de nuestra app)
+    - name: Unit Testing
+    # Le añadimos un id a nuestro step para poder acceder a sus propiedades mediante step context y poder
+    # hacer referencia a este step para utilizarlo en expresiones
+      id: nodejs-unit-testing-step
+      run: npm test
+
+    # step para tomar el reporte XML generado de los tests y cargarlos en un artifact
+    # recordemos que los artifacts son contenedores logicos donde se coloca en un zip 
+    # (el cual lleva por name eL name indicado en with.name) todo lo que indiquemos en with.path 
+    - name: Archive Test Result
+      # mediante la expresion IF vamos a validar el state del step donde se ejecutan las pruebas
+      # vamos a indicar que este step donde se upload el reporte como artifact se ejecute si 
+      # el step anterior (accedemos a el mediante su id) tiene un state success o failure ya que 
+      # en ambos casos necesitamos saber el porque mediante el reporte generado
+      #accedemos al outcome del step anterior para conocer su state (success, failure, etc)
+      # Recordemos que una expresion if por default se evalua como success() a menos que se indique un status check function
+      # diferente , en este caso vamos a utilizar failure()
+      if: failure() && (steps.nodejs-unit-testing-step.outcome == 'failure' || steps.nodejs-unit-testing-step.outcome == 'success')
+      uses: actions/upload-artifact@v7
+      with:
+        # el name del artifact
+        name: Mocha-Test-Result
+        # el path de donde se tomara todo el contenido y se genera un .zip que llava por
+        # name el name del artifact
+        path: test-results.xml 
+
+   # * job creado para el code-coverage (realizado mediante el comando npm run coverage)
+  code-coverage:
+   name: Code Coverage
+   # Vamos a run los steps de este job en un container en lugar de hacerlo de manera 
+   # directa en el runner, para ello utilizamos job container
+   # vamos a utilizar una imagen docker que contenga NodeJS
+   container: 
+    image: node:18
+
+   #como el code coverage run las unit test definidas en mi proyecto, tambien voy a crear
+   #un service container para crear el service mongoDB como un container, tal y como hicimos
+   # en el job "unit-testing" y tambien hacer override las variables de conexion a nivel de job
+
+   # declaramos un service container
+   services:
+      mongo-db:
+        image: siddharth67/mongo-db:non-prod
+        #en este caso no es necesario un port mapeo porque los 2 containers a crear (1 donde 
+        #run los steps del job y otro donde run el service mongoDB) run en el mismo docker
+        #host (el runner) por ende se puede referenciar entre ellos utilizando sus name container
+        # que definimos. 
+          #ports:
+         #  - 27017:27017
+        #utilizamos la propiedad options que Permite pasar flags adicionales al comando 
+        #"docker create" que se ejecuta cuando se esta creando este service container, en este 
+        #caso indicamos la flag --name para darle un name al container a crear. 
+        options: 
+          --name mongo
+        
+      #vamos a override las variables relacionadas al tema de conexion a la DB de mongo, cuando una 
+      #variable aparece definida tanto a nivel workflow como a nivel job , tiene prioridad
+      #la definida a nivel job, por lo tanto se toma el valor de esa variable y se utiliza en todo el job
+   env:
+      # ahora para la URL del service mongoDB puedo utilizar tanto "localhost:27017" como el name del container
+      # indicado para el container que quiero comunicarme , por lo tanto utilizamos el name del container 
+      # que tiene el service de mongoDB el cual se llama "mongo"
+      MONGO_URI: 'mongodb://mongo:27017/superData'
+      #la imagen Docker utilizada "siddharth67/mongo-db:non-prod" tiene credentials para el service mongoDB
+      #vamos a colocar esos valores en la seccion secrets/variables a nivel repo de GH y aqui solo las
+      #referenciamos  
+      MONGO_USERNAME: ${{ vars.MONGO_USERNAME_TEST }}
+      MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD_TEST }}
+
+   #recordemos que "runs-on" se declara si o si, independiente de si utilizamos
+   #service container o job container
+   runs-on: ubuntu-latest
+   steps:
+   #step para descargar el repositorio
+   - name: Checkout Repository
+     uses: actions/checkout@v4
+   
+    # steps para configurar nodeJS e install dependencias 
+    # al utilizar una imagen Docker con nodeJS ya bien con todo
+    # lo necesario por lo que podemos comentar este step ya que
+    # ya no es necesario. 
+#   - name: Setup NodeJS Version - 18
+#     uses: actions/setup-node@v3
+#     with:
+#      node-version: 18 
+ 
+   # Caching dependencies mediante una action
+   - name: Cache NPM dependencies
+     uses: actions/cache@v6
+     with:
+        # en el input "path" se indica el folder donde el package manager utilizado descarga y coloca las dependencies.
+        # en el caso del package manager de NodeJS (el cual es npm) las coloca en un folder llamado "node_modules"
+        # cuando se ejecuta el job en el runner, lo que hace es que el folder generado con las dependencies lo coloca
+        # por deault en el workspace default, y como estamos ahí colocados no es necesario indicar un path como tal sino
+        # solamente el name del folder (pues ya estamos en el mismo path)
+        path: node_modules
+        # en el input "key" le damos un unique name a la cache a crear, añadimos hasfile() para asegurar que si algo cambia
+        # en el file "package-lock.json" entonces sea generado un nuevo cache, pues ese file contiene info de los paackages
+        # o dependencies necesarias y si llega a cambiar algo de ahi es necesario crear una nueva cache con las dependencies
+        # actualizadas, si nada cambia en el file entonces el hash generado sigue siendo el mismo y se procede a reutilizar 
+        # esta cache (pues no es necesario crear una nueva)
+        key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
+
+   - name: Install Dependencies
+     run: npm install
+
+    # npm run coverage ejecuta el script "coverage" definido en tu package.json para correr
+    # las pruebas automatizadas mientras mide qué porcentaje de tu código 
+    # fue ejecutado (cobertura de código)
+   - name: Check Code Coverage
+     # El job no se detiene y continúa ejecutando los steps siguientes.
+     # El job puede terminar en verde (Success) a pesar de ese fallo.
+     continue-on-error: true   
+     run: npm run coverage
+    
+    # el comando anterior crea un folder llamado "coverage" con los reportes generados, por 
+    # lo tanto ese folder lo vamos a upload como un artifact generado 
+   - name: Archive Test Result
+     uses: actions/upload-artifact@v7
+     with:
+      #name del artifact
+      name: Code-Coverage-Result
+      # el path del cual será tomado el contenido , se comprime en un zip y se coloca en el 
+      # artifact
+      path: coverage
+      # periodo de rtentcion del artifact antes de ser eliminado 
+      retention-days: 5
+  
+  #job para todos los temas relacionados a build/push de una imagen Docker en un ACR
+  docker: 
+    name: Containerization
+    #indicamos mediante "needs" aquellos jobs que deben ser finalizados success antes de 
+    #ejecutar este job. En este caso queremos que los jobs de unit test y code coverage
+    #sean finalizados y exitosos para proceder ahora si a crear la imagen Docker de la app
+    needs: [unit-testing, code-coverage]
+    # añadimos permisos al secret GITHUB_TOKEN para que pueda create packages en GH packages.
+    # de tal manera que el secret/token creado en la ejecución tendra estos permisos.  
+    permissions: 
+        packages: write
+    runs-on: ubuntu-latest
+    steps:
+    #  * STEPS PARA BUILD, TEST Y PUSH IMAGEN DOCKER AL ACR
+    # step para descargar el repositorio del proyect
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+    #step para hacer login al ACR mediante un SP
+      - name: Login to ACR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ vars.ACR_LOGIN_SERVER }}
+          username: ${{ vars.AZURE_CLIENT_ID }}
+          password: ${{ secrets.AZURE_CLIENT_SECRET }}
+
+    # Añadimos estos steps para Agregar emulación QEMU y Buildx en tu job de Docker para que
+    # GitHub Actions genere la imagen compatible con tu nodo ARM64 
+    # (o multi-arquitectura para que funcione tanto en tu PC como en AKS).
+    # Esto debido a que el AKS "dmx-aks-clientes-scus-dev-01" utilizado tiene arqiuitectura 
+    # linux/arm64 y por default la action del build la imagen docker construye la imagen utilizando
+    # una arquitectura linux/amd64.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+    #step para build la imagen Docker 
+      - name: Docker image Build
+        uses: docker/build-push-action@v7
+        with:
+          #en el context indicamos el path donde se encuentra el Dockerfile del proyecto
+          #en nuestro caso se encuentra en el root path de nuestro proyecto. 
+          context: .
+          #indicamos que no haga el push
+          push: false
+          #indicamos que compile la imagen para la plataforma linux/arm64 y amd64 ya que nuestros
+          #AKS sus nodos tienen esa arquitectura. 
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
+
+    #step para test la imagen Docker
+    #recordemos que el runner tiene docker instalado por lo que ejecutamos los siguientes
+    #comandos mediante "run" para hacer una prueba de que si levanta un container a partir
+    #de la imagen generado 
+      - name: Docker Image Testing
+        #el primer comando es para listar las imagenes y validar que en efecto se haya build 
+        #el segundo comando es para crear el container con la image generado
+        #el comando wget es para hacerle un request a el enpoint "live" de nuestro container
+        run: |
+            docker images
+            docker run --platform linux/arm64 --name solar-system-app -d \
+            -p 3000:3000 \
+            -e MONGO_URI=$MONGO_URI \
+            -e MONGO_USERNAME=$MONGO_USERNAME \
+            -e MONGO_PASSWORD=$MONGO_PASSWORD \
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
+
+            echo Testing Image URL using wget
+            wget -q -O - 127.0.0.1:3000/live | grep live
+    
+    #step para push la imagen Docker (utilizamos la misma action que el build ya que 
+    #tambien permite hacer el push)
+      - name: Docker image push to ACR
+        uses: docker/build-push-action@v7
+        with:
+          #en el context indicamos el path donde se encuentra el Dockerfile del proyecto
+          #en nuestro caso se encuentra en el root path de nuestro proyecto. 
+          context: .
+          #indicamos que SI haga el push
+          push: true
+          #indicamos que push la imagen para la plataforma linux/arm64 y amd64 ya que nuestros
+          #AKS sus nodos tienen esa arquitectura. 
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:${{ github.sha }}
+            ${{ vars.ACR_LOGIN_SERVER }}/solar-system:latest
+
+
+    #  * STEPS PARA BUILD Y PUSH IMAGEN DOCKER AL GHCR de GH Packages
+
+    #step para hacer login al GHCR mediante el secret GITHUB_TOKEN que crea GH automaticamente
+    # y que tiene los permisos necesarios en el repositorio
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          # para acceder a mi username de GH accedo al GH context el cual contiene mi username.
+          # recordemos que GHCR el username es el mismo que el username de GH
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+    #step para push la imagen Docker en el GHCR
+      - name: Docker image push to GHCR
+        uses: docker/build-push-action@v7
+        with:
+          #en el context indicamos el path donde se encuentra el Dockerfile del proyecto
+          #en nuestro caso se encuentra en el root path de nuestro proyecto. 
+          context: .
+          #indicamos que SI haga el push
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner}}/solar-system:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner}}/solar-system:latest
+
+
+# --- ESTA PARTE DEL WORKFLOW ES PARA EL CONTINUOUS DEPLOYMENT DEL AMBIENTE DE DEV -----
+
+  # Job para deploy la app en un DEV namespace del AKS
+  dev-deploy:
+    # Indicamos que este job solo sea ejecutado si la rama contiene "feature/" en su name
+    if: contains(github.ref, 'feature/')
+    # para poder ejecutar este job debemos asegurar que el job "docker" haya
+    # finalizado ya que hay se hace el build y push de la imagen docker de nuestra
+    # app a deployar.
+    needs: [docker]
+    # invocamos el reusable workflow
+    uses: ./.github/workflows/reuse-deployment.yaml
+
+
+  # job para realizar un integration test una vez deploy la app
+  # en el AKS para el ambiente de DEV
+  dev-integration-testing:
+    # Indicamos que este job solo sea ejecutado si la rama contiene "feature/" en su name
+    if: contains(github.ref, 'feature/')
+    name: Dev Integration Testing
+    # es necesario indicar la dependencia hacia el job que tiene
+    # los outputs que queremos acceder 
+    needs: dev-deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test URL Output using CURL and JQ
+        continue-on-error: true   # <-- Permite que el job termine en verde aunque falle el step
+        env:
+          # accedemos el output "APP_SVC_IP" del job "dev-deploy" y ese valor
+          # lo gaurdamos en esta var "URL"
+          URL: ${{ needs.dev-deploy.outputs.APP_SVC_IP }}
+        run: |
+          echo "Probando endpoint: http://$URL:3000/live"
+          echo "-------------------------------------------------"
+          curl --max-time 5 -s -f "http://$URL:3000/live" | jq -r .status | grep -i live     
+          
+
+# --- ESTA PARTE DEL WORKFLOW ES PARA EL CONTINUOUS DEPLOYMENT DEL AMBIENTE DE PRD -----
+
+  # Job para deploy la app en un DEV namespace del AKS
+  prod-deploy:
+    # Indicamos que este job solo sea ejecutado si la rama es main
+    if: github.ref == 'refs/heads/main'
+    # ya no tenemos dependencia hacia el job de tests de DEV sino ahora 
+    # dependemos del job donde se hace el build y push de la imagen docker 
+    needs: [docker]
+    # invocamos el reusable workflow
+    uses: ./.github/workflows/reuse-deployment.yaml
+
+    
+
+
+  # job para realizar un integration test una vez deploy la app
+  # en el AKS para el ambiente de DEV
+  prod-integration-testing:
+    # Indicamos que este job solo sea ejecutado si la rama es main
+    if: github.ref == 'refs/heads/main'
+    name: Prod Integration Testing
+    # es necesario indicar la dependencia hacia el job que tiene
+    # los outputs que queremos acceder 
+    needs: prod-deploy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test URL Output using CURL and JQ
+        continue-on-error: true   # <-- Permite que el job termine en verde aunque falle el step
+        env:
+          # accedemos el output "APP_SVC_IP" del job "dev-deploy" y ese valor
+          # lo gaurdamos en esta var "URL"
+          URL: ${{ needs.prod-deploy.outputs.APP_SVC_IP }}
+        run: |
+          echo "Probando endpoint: http://$URL:3000/live"
+          echo "-------------------------------------------------"
+          curl --max-time 5 -s -f "http://$URL:3000/live" | jq -r .status | grep -i live     
+          
+          
+
+     
