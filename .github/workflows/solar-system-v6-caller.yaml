@@ -388,6 +388,13 @@ jobs:
     # finalizado ya que hay se hace el build y push de la imagen docker de nuestra
     # app a deployar.
     needs: [docker]
+    # El caller debe conceder como mínimo los permisos que necesita el called
+    # (el workflow reutilizable), por lo tanto incluimos id-token: write para que OIDC siga funcionando).
+    permissions:
+    #debemos especificar el permiso "id-token" (que puede ser a nivel workflow o job)
+    #para que GH pueda emitir/generar un OIDC token
+      id-token: write
+      contents: read
     # invocamos el reusable workflow
     uses: ./.github/workflows/reuse-deployment.yaml
 
@@ -424,6 +431,13 @@ jobs:
     # ya no tenemos dependencia hacia el job de tests de DEV sino ahora 
     # dependemos del job donde se hace el build y push de la imagen docker 
     needs: [docker]
+    # El caller debe conceder como mínimo los permisos que necesita el called
+    # (el workflow reutilizable), por lo tanto incluimos id-token: write para que OIDC siga funcionando).
+    permissions:
+    #debemos especificar el permiso "id-token" (que puede ser a nivel workflow o job)
+    #para que GH pueda emitir/generar un OIDC token
+      id-token: write
+      contents: read
     # invocamos el reusable workflow
     uses: ./.github/workflows/reuse-deployment.yaml
 
