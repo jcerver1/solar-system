@@ -2,6 +2,30 @@ name: Deployment - Reusable workflow
 
 on:
   workflow_call:
+    # indicamos los secrets que seran necesarios proporcionar
+    # desde el workflow caller cuando invoque este workflow called
+    secrets:
+      client-id:
+        # indicamos que este secret debe ser proporcionado
+        # obligatoriamente en el workflow caller que invoque este called
+        required: true
+        # podemos añadir una descripcion
+        description: 'client ID del SP'
+        
+      tenant-id:
+        required: true
+        description: 'tenant utilizado'
+
+      subscription-id:
+        required: true
+        description: 'subscription para el deploy'
+      
+      mongodb-pass:
+        required: true
+        description: 'password del mongoDB'
+
+
+
 
 jobs:
   reusable-deploy:
@@ -43,9 +67,11 @@ jobs:
         uses: azure/login@v3
         # Le pasamos los inputs que requiere la action
         with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          #hacemos referencia a los secrets que estan definidos en la 
+          #propiedad "workflow_call.secrets"
+          client-id: ${{ secrets.client-id }}
+          tenant-id: ${{ secrets.tenant-id }}
+          subscription-id: ${{ secrets.subscription-id }}
 
       #validamos que se haya hecho el login
       - name: Azure CLI script
@@ -115,7 +141,7 @@ jobs:
       # step validar placeholders reemplazados en los manifests
       - name: check files manifest before deploy
         run: |
-          cat kubernetes/development/*.yaml
+          cat kubernetes/development/*.yaml 
       
       # step para crear el secret "mongo-db-creds" que requiere nuestra app para
       # la conexion con mongoDB, este secret esta referenciado en el 
@@ -132,8 +158,9 @@ jobs:
           # vars declaradas al inicio del worklow
           MONGO_URI: ${{ env.MONGO_URI }}
           MONGO_USERNAME: ${{ env.MONGO_USERNAME }}
-          #secret declarada en GH secrets a nivel de repo
-          MONGO_PASSWORD: ${{ secrets.MONGO_PASSWORD }}
+          #hacemos referencia a los secrets que estan definidos en la 
+          #propiedad "workflow_call.secrets"
+          MONGO_PASSWORD: ${{ secrets.mongodb-pass}} 
         run: |
           kubectl -n "$NAMESPACE" create secret generic mongo-db-creds \
             --from-literal="MONGO_URI=$MONGO_URI" \

@@ -397,6 +397,18 @@ jobs:
       contents: read
     # invocamos el reusable workflow
     uses: ./.github/workflows/reuse-deployment.yaml
+    # pasamos los secrets que requiere el called (workflow reusable)
+    secrets: 
+      client-id: ${{ secrets.GITHUB_TOKEN }}
+      tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+      subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      mongodb-pass: ${{ secrets.MONGO_PASSWORD }}
+
+    #tambien hubiera sido valido utilizar inherit, ahi le indica 
+    # GitHub Actions que pase automáticamente todos los secretos disponibles
+    # del workflow caller al workflow reutilizable (called)
+    # secrets: inherit
+
 
 
   # job para realizar un integration test una vez deploy la app
@@ -438,8 +450,14 @@ jobs:
     #para que GH pueda emitir/generar un OIDC token
       id-token: write
       contents: read
-    # invocamos el reusable workflow
+    # invocamos el reusable workflow 
     uses: ./.github/workflows/reuse-deployment.yaml
+    # pasamos los secrets que requiere el called (workflow reusable)
+    secrets: 
+      client-id: ${{ secrets.GITHUB_TOKEN }}
+      tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+      subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      mongodb-pass: ${{ secrets.MONGO_PASSWORD }} 
 
     
 
