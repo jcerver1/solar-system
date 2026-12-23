@@ -409,6 +409,12 @@ jobs:
     # del workflow caller al workflow reutilizable (called)
     # secrets: inherit
 
+    #indicamos los inputs a enviar al called
+    with:
+      environment: development
+      mongodb-uri: ${{vars.MONGO_URI}}
+      k8s-manifest-dir: kubernetes/development/
+
 
 
   # job para realizar un integration test una vez deploy la app
@@ -458,6 +464,12 @@ jobs:
       tenant-id: ${{ secrets.AZURE_TENANT_ID }}
       subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       mongodb-pass: ${{ secrets.MONGO_PASSWORD }} 
+
+    #indicamos los inputs a enviar al called
+    with:
+      environment: production
+      mongodb-uri: ${{vars.MONGO_URI}}
+      k8s-manifest-dir: kubernetes/production/ 
 
     
 

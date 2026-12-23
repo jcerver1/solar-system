@@ -23,6 +23,34 @@ on:
       mongodb-pass:
         required: true
         description: 'password del mongoDB'
+    
+    # mapeamos aquellos inputs que esperamos recibir 
+    # del caller. 
+    inputs:
+      mongodb-uri:
+        required: true
+        description: 'URL de la DB de mongo'
+        type: string
+        # con la propiedad default indicamos 
+        # un value default al input en caso
+        # de que el caller no nos pase un value
+        # default: 'http://mongo.com'
+
+      # environment a utilizar  
+      environment:
+        description: Provide the Deployment Environment
+        default: development
+        required: true
+        type: string
+
+      # path de los manifest k8s a utilizar
+      k8s-manifest-dir:
+        description: Directory containing Kubernetes manifests files
+        default: kubernetes/
+        required: true
+        type: string
+      
+
 
 
 
@@ -31,9 +59,9 @@ jobs:
   reusable-deploy:
     # definimos que este job se le va a aplicar lo configurado en el environment indicado
     environment:
-      # Especifica el nombre del entorno (en tu caso, development). Le indica a 
+      # Especifica el nombre del entorno. Le indica a 
       # GitHub qué secretos, variables y reglas de protección cargar antes de ejecutar el job.
-      name: development
+      name:  ${{ inputs.environment }}
       # Define el enlace web donde queda desplegada tu aplicación. Sirve para que GitHub
       # muestre un acceso directo clicable en el grafo del workflow y en el historial de 
       # Deployments del repositorio.
@@ -128,7 +156,7 @@ jobs:
         with:
           tokenPrefix: '${'
           tokenSuffix: '}'
-          files: '["kubernetes/development/*.yaml"]'
+          files: '["${{ inputs.k8s-manifest-dir }}*.yaml"]'
         env:
           # estas 2 vars estan definidas tanto a nivel repo como a nivel environment
           # pero tomara preferencia las del nivel environment porque este job esta 
@@ -140,8 +168,13 @@ jobs:
       
       # step validar placeholders reemplazados en los manifests
       - name: check files manifest before deploy
+        # Como best practices es mejor declarar env en el step
+        # para evitar hacer referncia de manera directa a valores
+        # de contexto dentro de comandos RUN 
+        env:
+          PATH: ${{ inputs.k8s-manifest-dir }}
         run: |
-          cat kubernetes/development/*.yaml 
+          cat $PATH*.yaml 
       
       # step para crear el secret "mongo-db-creds" que requiere nuestra app para
       # la conexion con mongoDB, este secret esta referenciado en el 
@@ -155,8 +188,9 @@ jobs:
         env:
           #var declarada en GH variables a nivel de repo
           NAMESPACE: ${{ vars.NAMESPACE }}
-          # vars declaradas al inicio del worklow
-          MONGO_URI: ${{ env.MONGO_URI }}
+          # hacemos referencia al input que esperamos recibir del caller
+          MONGO_URI: ${{ inputs.mongodb-uri }}
+          # var declarada a nivel environment
           MONGO_USERNAME: ${{ env.MONGO_USERNAME }}
           #hacemos referencia a los secrets que estan definidos en la 
           #propiedad "workflow_call.secrets"
@@ -173,7 +207,7 @@ jobs:
       # step para hacer el deploy al environment de DEV
       - name: Deploy to DEV Env
         run: |
-          kubectl apply -f kubernetes/development
+          kubectl apply -f ${{ inputs.k8s-manifest-dir }}
 
       # 2. Extraemos la EXTERNAL-IP del Service y la guardamos en $GITHUB_OUTPUT
       - name: Get Solar System Service IP
