@@ -413,7 +413,7 @@ jobs:
     with:
       environment: development
       mongodb-uri: ${{vars.MONGO_URI}}
-      k8s-manifest-dir: kubernetes/development/
+      k8s-manifest-dir: kubernetes/development
 
 
 
@@ -469,7 +469,7 @@ jobs:
     with:
       environment: production
       mongodb-uri: ${{vars.MONGO_URI}}
-      k8s-manifest-dir: kubernetes/production/ 
+      k8s-manifest-dir: kubernetes/production 
 
     
 
