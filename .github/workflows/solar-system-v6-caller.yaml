@@ -431,9 +431,11 @@ jobs:
       - name: Test URL Output using CURL and JQ
         continue-on-error: true   # <-- Permite que el job termine en verde aunque falle el step
         env:
-          # accedemos el output "APP_SVC_IP" del job "dev-deploy" y ese valor
-          # lo gaurdamos en esta var "URL"
-          URL: ${{ needs.dev-deploy.outputs.APP_SVC_IP }}
+          # accedemos el output "APP_IP" del job "dev-deploy" y ese valor
+          # lo gaurdamos en esta var "URL", dicho output lo genero el called
+          # pero como ya esta mapeado en "on.workflow_call" del called, ya podemos
+          # acceder a ese output a traves del caller desde otros jobs como en este caso
+          URL: ${{ needs.dev-deploy.outputs.APP_IP }}
         run: |
           echo "Probando endpoint: http://$URL:3000/live"
           echo "-------------------------------------------------"
@@ -488,9 +490,11 @@ jobs:
       - name: Test URL Output using CURL and JQ
         continue-on-error: true   # <-- Permite que el job termine en verde aunque falle el step
         env:
-          # accedemos el output "APP_SVC_IP" del job "dev-deploy" y ese valor
-          # lo gaurdamos en esta var "URL"
-          URL: ${{ needs.prod-deploy.outputs.APP_SVC_IP }}
+          # accedemos el output "APP_IP" del job "dev-deploy" y ese valor
+          # lo gaurdamos en esta var "URL", dicho output lo genero el called
+          # pero como ya esta mapeado en "on.workflow_call" del called, ya podemos
+          # acceder a ese output a traves del caller desde otros jobs como en este caso
+          URL: ${{ needs.prod-deploy.outputs.APP_IP }}
         run: |
           echo "Probando endpoint: http://$URL:3000/live"
           echo "-------------------------------------------------"

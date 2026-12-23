@@ -49,8 +49,14 @@ on:
         default: kubernetes/
         required: true
         type: string
-      
-
+   
+    # mapeamos aquellos outputs que queremos pasarle 
+    # al caller.
+    outputs:
+        # indicamos un name para el output, puede ser
+        # el mismo name que el indicado a nivel job
+        APP_IP:
+            value: ${{jobs.reusable-deploy.outputs.APP_SVC_IP}}
 
 
 
@@ -190,8 +196,8 @@ jobs:
           NAMESPACE: ${{ vars.NAMESPACE }}
           # hacemos referencia al input que esperamos recibir del caller
           MONGO_URI: ${{ inputs.mongodb-uri }}
-          # var declarada a nivel environment
-          MONGO_USERNAME: ${{ env.MONGO_USERNAME }}
+          # var declarada a nivel repo
+          MONGO_USERNAME: ${{ vars.MONGO_USERNAME }}
           #hacemos referencia a los secrets que estan definidos en la 
           #propiedad "workflow_call.secrets"
           MONGO_PASSWORD: ${{ secrets.mongodb-pass}} 
