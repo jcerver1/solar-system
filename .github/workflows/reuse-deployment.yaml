@@ -156,7 +156,7 @@ jobs:
         with:
           tokenPrefix: '${'
           tokenSuffix: '}'
-          files: '["${{ inputs.k8s-manifest-dir }}/*.yaml"]'
+          files: '["${{ inputs.k8s-manifest-dir }}*.yaml"]'
         env:
           # estas 2 vars estan definidas tanto a nivel repo como a nivel environment
           # pero tomara preferencia las del nivel environment porque este job esta 
@@ -172,9 +172,9 @@ jobs:
         # para evitar hacer referncia de manera directa a valores
         # de contexto dentro de comandos RUN 
         env:
-          PATH: ${{ inputs.k8s-manifest-dir }}
+          MANIFEST_DIR: ${{ inputs.k8s-manifest-dir }}
         run: |
-          cat $PATH/*.yaml 
+          cat "$MANIFEST_DIR"*.yaml 
       
       # step para crear el secret "mongo-db-creds" que requiere nuestra app para
       # la conexion con mongoDB, este secret esta referenciado en el 
