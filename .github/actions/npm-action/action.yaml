@@ -1,0 +1,73 @@
+name: 'NPM Custom action'
+description: 'Composite action to installing y caching NPM packages'
+
+# los inputs son los Parámetros que el job de un workflow le enviará a esta 
+# custom action mediante la propiedad "with" al momento de invocarla 
+# como un step de dicho job.
+# Es decir inputs que espera recibir la composite action al ser
+# invocada como un step de un job.
+# Cada input puede declarar description, required (true/false) y default
+inputs:
+  who-to-greet:  # id of input
+    description: 'Who to greet'
+    required: true
+    default: 'World'
+  path-folder:
+    description: 'the path to cache'
+    required: true 
+# Valores que la custom action devuelve al terminar para que otros steps del 
+# mismo job donde fue invocada los lean con ${{ steps.<step-id>.outputs.<nombre> }}.
+outputs:
+  # creamos el output "random-number" ,Para exponer un valor hacia el workflow,
+  # cada salida declarada aqui debe apuntar al id del step 
+  # interno colocado en "runs.steps" de este custom action mediante
+  #  value: ${{ steps.<id>.outputs.<clave> }}.
+  random-number:
+    description: "Random number"
+    value: ${{ steps.random-number-generator.outputs.random-number }}
+
+runs:
+  # runs.using es un field obligatorio en custom action (sin importar el type)
+  # y define cómo y en qué entorno se va a ejecutar tu acción.
+  # composite (acciones compuestas): Encadena varios comandos de shell 
+  # y otras acciones dentro de un bloque steps
+  using: "composite"
+  steps:
+    # IMPORTANE: En composite action es obligatorio que cada step incluya la 
+    # propiedad "shell", dependiendo del runner OS utilizado es el tipo de
+    # shell a utilizar por ej bash para linux, ps para Windows , etc
+    # step de ejemplo para mandar un saludo
+    - name: Set Greeting
+      shell: bash
+      env:
+        # guardamos en una variable el input que recibimos cuando esta
+        # custom action es invocada como un step en un job 
+        INPUT_WHO_TO_GREET: ${{ inputs.who-to-greet }}
+      run: echo "Hello $INPUT_WHO_TO_GREET."
+
+    # step de ejemplo para retornar un valor como un output
+    # se genera un numero aleatorio y se guarda como una var "name=Value"
+    # en el special file del path $GITHUB_OUTPUT.
+    # para poder mapearla
+    # a nivel superior outputs y que este disponible para ser consultada
+    # por otros steps del job que invoco esta custom action
+    - name: Random Number Generator
+      id: random-number-generator
+      run: echo "random-number=$(echo $RANDOM)" >> $GITHUB_OUTPUT
+      shell: bash
+
+    # Caching dependencies mediante una action
+    # (los steps que son tipo action ya incluye dentro la 
+    # propíedad shell por eso no es necesario indicarlo)
+    - name: Cache NPM dependencies
+      uses: actions/cache@v6
+      with:
+          # en el input "path" se indica el folder donde el package manager utilizado descarga y coloca las dependencies.
+          # en el caso del package manager de NodeJS (el cual es npm) las coloca en un folder llamado "node_modules"
+          # vamos a parametrizarlo para que tomemos el valor de los inputs que sean pasados a este composite action
+          path: ${{ inputs.path-folder }}
+          key: ${{ runner.os }}-node-modules-${{ hashFiles('package-lock.json') }}
+
+    - name: Install Dependencies
+      shell: bash
+      run: npm install
