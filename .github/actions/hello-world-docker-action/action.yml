@@ -1,0 +1,37 @@
+# action.yml
+name: 'Hello World'
+description: 'Greet someone and record the time'
+
+# los inputs son los Parámetros que el job de un workflow le enviará a esta 
+# custom action mediante la propiedad "with" al momento de invocarla 
+# como un step de dicho job.
+inputs:
+  who-to-greet:  # id of input
+    description: 'Who to greet'
+    required: true
+    default: 'World'
+# Valores que la custom action devuelve al terminar para que otros steps del 
+# mismo job donde fue invocada los lean con ${{ steps.<step-id>.outputs.<nombre> }}.
+outputs:
+  time: # id of output
+    description: 'The time we greeted you'
+
+runs:
+  # Empaqueta la acción y sus dependencias en una imagen Docker 
+  # (por ejemplo, desde un Dockerfile)
+  using: 'docker'
+  # la propiedad “runs.image” hace referencia a la imagen Docker a utilizar
+  # para el container que va a run esta action.
+  # se puede indicar una imagen ya builtin o si se indica "Dockerfile"
+  # entonces el runner procede  a built la imagen en base al Dockerfile 
+  #  indicado y utilizarlo en el container a crear.
+  # por ej para utilizar una imagen ya builtin seria
+  # image: 'docker://ghcr.io/dmx-labz/mi-accion:v1'
+  image: 'Dockerfile'
+  # para poder pasar inputs recibidos en este custom action Docker hacia
+  # el Container a crear debemos declarar la  propiedad "args" y  
+  # listarlos. 
+  # Cada item que escribes bajo runs.args en action.yml se envía 
+  # como un argumento de línea de comandos al ENTRYPOINT 
+  args:
+    - ${{ inputs.who-to-greet }}

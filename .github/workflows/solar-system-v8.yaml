@@ -110,7 +110,7 @@ jobs:
     # Invocamos nuestra composite action como si se trata de un step mas 
     # de este job. 
     - name: Composite Actions - Cache & Install NPM Packages
-    # para invocar la custom action utilizamos "uses" y el path que contiene la definicion 
+    # para invocar la custom action utilizamos "uses" y el path que contiene la definicion  
     # de nuestro custom action
       uses: ./.github/actions/npm-action
     # independientemente de si se trata de una custom action, un reusable workflow o una action
@@ -131,6 +131,24 @@ jobs:
         NUMERO: ${{ steps.composite-action-npm.outputs.random-number }}
       run: 
         echo "El valor del output es $NUMERO" 
+    
+    # Invocamos nuestra Docker action como si se tratara de un step mas de este job
+    - name: Hello world Docker action step
+      id: hello
+      # para invocar la custom action utilizamos "uses" y el path que contiene la definicion  
+     # de nuestro Docker action
+      uses: ./.github/actions/npm-action
+      # independientemente de si se trata de una custom action, un reusable workflow o una action
+    # de 3eros, se utiliza la propiedad "with" para pasarle aquellos parametros INPUTS
+    # que requiera la action.
+      with:
+        who-to-greet: 'Mona the Octocat'
+
+    # La Docker action anterior retorna un output llamado "time" por lo que
+    # podemos acceder a dicho output desde steps posteriores al custom action dentro de este
+    # mismo job mediante la sintaxis ${{ steps.<id-step>.outputs.<name-output> }}
+    - name: Get the output time from Docker action
+      run: echo "The time was ${{ steps.hello.outputs.time }}"
 
       
     
