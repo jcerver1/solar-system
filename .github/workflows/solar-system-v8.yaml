@@ -137,7 +137,7 @@ jobs:
       id: hello
       # para invocar la custom action utilizamos "uses" y el path que contiene la definicion  
      # de nuestro Docker action
-      uses: ./.github/actions/npm-action
+      uses: ./.github/actions/hello-world-docker-action
       # independientemente de si se trata de una custom action, un reusable workflow o una action
     # de 3eros, se utiliza la propiedad "with" para pasarle aquellos parametros INPUTS
     # que requiera la action.
